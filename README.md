@@ -80,8 +80,8 @@
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/emanzuaiter/Submittly.git
-cd Submittly
+git clone https://github.com/emanzuaiter/Submittly-.git
+cd Submittly-
 
 # 2. Install PHP dependencies (Laravel & Filament)
 composer install
