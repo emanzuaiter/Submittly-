@@ -62,35 +62,40 @@
 
 ---
 
-## Local Setup & Installation
+## How to Run the Project Locally
 
 ### Prerequisites
 
-* **PHP >= 8.1** & **MySQL** (e.g., via [XAMPP](https://www.apachefriends.org/) or Laragon)
-* **Composer**
-* **Node.js & npm**
-* **n8n** (self-hosted via Docker/npm or n8n Cloud) & an **OpenAI API Key**
+* **XAMPP** (or Laragon / any environment providing **PHP >= 8.1** and **MySQL**)
+* **Composer** (PHP dependency manager)
+* **Node.js & npm** (for building frontend assets with Vite)
+* **n8n** (local via Docker/npm or n8n Cloud) & an **OpenAI API Key** (required only if you want to run the AI automated grading workflow)
 
-### 1. Laravel Application Setup
+### 1. Start MySQL & Create the Database
+
+1. Open **XAMPP Control Panel** and start **Apache** and **MySQL**.
+2. Open `http://localhost/phpmyadmin` and create a new empty MySQL database named `submittly`.
+
+### 2. Laravel & Filament Setup
 
 ```bash
 # 1. Clone the repository
 git clone https://github.com/emanzuaiter/Submittly.git
 cd Submittly
 
-# 2. Install PHP dependencies
+# 2. Install PHP dependencies (Laravel & Filament)
 composer install
 
 # 3. Install frontend dependencies and build assets
 npm install
 npm run build
 
-# 4. Create environment file
+# 4. Create environment file and generate app key
 cp .env.example .env
 php artisan key:generate
 ```
 
-Update `.env` with your MySQL database credentials and your n8n webhook URL:
+Update `.env` with your MySQL database credentials and n8n webhook URL:
 
 ```env
 DB_DATABASE=submittly
@@ -101,20 +106,15 @@ N8N_WEBHOOK_URL=http://localhost:5678/webhook/8cc893f6-20a1-4e96-b30d-0ff318d067
 N8N_AUTO_GRADING_WEBHOOK=http://localhost:5678/webhook/8cc893f6-20a1-4e96-b30d-0ff318d067d1
 ```
 
-Then run migrations and link storage:
+Run database migrations, link storage (for assignment and submission files), and start the application:
 
 ```bash
 php artisan migrate
 php artisan storage:link
-```
-
-Start the local server:
-
-```bash
 php artisan serve
 ```
 
-Open the application panel in your browser at:
+Open the application in your browser at:
 
 ```text
 http://127.0.0.1:8000/admin
@@ -128,7 +128,7 @@ php artisan app:check-assignments-due
 php artisan schedule:work
 ```
 
-### 2. n8n Workflow Setup
+### 3. n8n Workflow Setup (AI Grading Engine)
 
 1. Open your **n8n** instance and create a new workflow.
 2. Choose **Import from File** and select [`n8n/submittly.json`](n8n/submittly.json).
