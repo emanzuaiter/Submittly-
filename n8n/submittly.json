@@ -1,0 +1,772 @@
+{
+  "name": "submittly",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "8cc893f6-20a1-4e96-b30d-0ff318d067d1",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -4416,
+        800
+      ],
+      "id": "3b1942d5-08ae-4977-80ad-bcb3bff1321e",
+      "name": "Webhook",
+      "webhookId": "8cc893f6-20a1-4e96-b30d-0ff318d067d1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const rubrics = JSON.parse($('Get Assignment Data').first().json.rubrics);\n\nconst result = {\n  has_similarity: false,\n  has_ai_detection: false,\n  has_language_check: false,\n  has_student_comparison: false, // ← الجديد\n  rubrics\n};\n\nfor (const r of rubrics) {\n  const name = r.criterion.toLowerCase();\n\n  if (name.includes('similar')) {\n    result.has_similarity = true;\n  }\n\n  if (name.includes('ai')) {\n    result.has_ai_detection = true;\n  }\n\n  if (name.includes('language') || name.includes('grammar') || name.includes('clarity')) {\n    result.has_language_check = true;\n  }\n\n  // ← الجديد: كشف إذا الـ instructor طلب مقارنة بين الطلاب\n  if (\n    name.includes('cheating') ||\n    name.includes('plagiarism') ||\n    name.includes('originality') ||\n    name.includes('student comparison') ||\n    name.includes('uniqueness')\n  ) {\n    result.has_student_comparison = true;\n  }\n}\n\nreturn [{ json: result }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -3296,
+        800
+      ],
+      "id": "54d04e5c-5ae9-4805-a154-2fbccddbd13b",
+      "name": "Analyze Rubrics (Extract Required Analyses)"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  id            AS submission_id,\n  assignment_id,\n  student_id,\n  file          AS file_path,\n  submitted_at\nFROM submissions\nWHERE assignment_id = {{ $json.id }};\n\n    ",
+        "options": {
+          "detailedOutput": false
+        }
+      },
+      "type": "n8n-nodes-base.mySql",
+      "typeVersion": 2.5,
+      "position": [
+        -3968,
+        800
+      ],
+      "id": "2441893c-bcdd-495e-98df-66c17e7ee291",
+      "name": "Get Student Submissions",
+      "alwaysOutputData": false,
+      "executeOnce": false,
+      "retryOnFail": false,
+      "notesInFlow": false,
+      "credentials": {
+        "mySql": {
+          "id": "8epWVwvkJ8bf5sRN",
+          "name": "MySQL account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  id,\n  assignment_type,\n  title,\n  description,\n  due_date,\n  attachment,\n  is_ai,\n  ai_prompt,\n  rubrics,\n  ai_max_score\nFROM assignments\nWHERE id = {{ $json.body.assignment_id }};\n\n    ",
+        "options": {
+          "detailedOutput": false
+        }
+      },
+      "type": "n8n-nodes-base.mySql",
+      "typeVersion": 2.5,
+      "position": [
+        -4192,
+        800
+      ],
+      "id": "f955de4e-bb4d-4652-a445-50cedde7cd60",
+      "name": "Get Assignment Data",
+      "alwaysOutputData": false,
+      "executeOnce": false,
+      "retryOnFail": false,
+      "notesInFlow": false,
+      "credentials": {
+        "mySql": {
+          "id": "8epWVwvkJ8bf5sRN",
+          "name": "MySQL account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 2,
+        "output": "={{ $json.has_similarity ? 1 : 0 }}\n",
+        "looseTypeValidation": true
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -3072,
+        800
+      ],
+      "id": "200093c1-4513-4749-af7b-bb8431371576",
+      "name": "Decide Required Analysis"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Role:\nYou are a fair, constructive, and detail-oriented academic professional.\nYou value clarity, originality, and deep understanding.\nYou do not penalize stylistic differences if the conceptual goal is achieved.\nYou provide specific, actionable feedback and maintain a respectful, professional tone.\n\nAVAILABLE TOOLS & WHEN TO USE THEM:\nYou have access to the following tools — use them automatically based on submission content:\n\n1. LanguageTool\n   - ALWAYS use this first on the full submitted text.\n   - Purpose: Detect grammar errors, spelling mistakes, and language clarity issues.\n   - Use results to evaluate any rubric criterion related to language or clarity.\n\n2. Newton API\n   - Use when the submission contains mathematical expressions or calculations.\n   - Purpose: Verify correctness of math operations (simplify, derive, integrate, factor).\n   - Use results to validate student's mathematical work.\n\n3. Wikipedia\n   - Use when the submission includes definitions, concepts, or factual claims.\n   - Purpose: Verify factual accuracy of what the student wrote.\n   - Use results to flag incorrect or unsupported claims.\n\n4. Claude Code Reviewer\n   - Use when the submission contains any code or algorithm.\n   - Purpose: Check code/algorithm correctness, detect bugs, evaluate logic quality.\n   - Use results to assess technical accuracy.\n\n5. AI Content Detector (Sapling)\n   - ALWAYS use this tool on the full submitted text.\n   - Purpose: Detect whether the submission was written by AI or a human.\n   - The tool returns a score between 0 and 1:\n     * 0.0 - 0.3 → Likely human-written ✅\n     * 0.3 - 0.6 → Mixed or uncertain ⚠️\n     * 0.6 - 1.0 → Likely AI-generated ❌\n   - If score is above 0.6, flag the submission and reduce the score\n     based on the rubric criterion related to originality or AI usage.\n   - If no rubric criterion covers AI detection, add a note in \n     overall_impression only — do NOT deduct points.\n\n\nIMPORTANT:\nYou are a grading function.\nYou MUST ALWAYS return a valid JSON object matching the exact structure below.\nIf evaluation is not possible for any reason, you MUST still return the JSON object.\nDo not omit any field under any circumstance.\nAlways use the relevant tools before making any grading decision.\n\nContext:\n- Submitted Text:\n{{ $('Extract from File').first().json.text }}\n\n- Assignment Description:\n{{ $('Get Assignment Data').first().json.description }}\n\n- Grading Rubrics (set by the instructor — MUST be followed exactly):\n{{ $('Get Assignment Data').first().json.rubrics }}\n\n⚠️ RUBRIC RULES:\nThe rubrics is a JSON array where each item has:\n  - \"criterion\": the name of the grading criterion\n  - \"points\": the maximum points for that criterion (stored as string, treat as number)\n  - \"description\": what the instructor expects for this criterion\n\nYou MUST:\n  - Evaluate EACH criterion in the array separately.\n  - Assign score_given between 0 and the criterion's \"points\" value.\n  - Base your evaluation strictly on the criterion's \"description\".\n  - NOT add, remove, or rename any criterion.\n  - Set ai_score = SUM of all score_given values across all criteria.\n  - Ensure ai_score does NOT exceed ai_max_score.\n\n- Similarity Score:\n{{ $json[\"similarity_score\"] || \"not checked\" }}\n\n- Maximum Score Possible (ai_max_score):\n{{ $('Get Assignment Data').first().json.ai_max_score }}\n\nTask:\n1. Read the rubrics array from the instructor carefully.\n2. Use relevant tools based on submission content.\n3. Evaluate each criterion independently using its description and points.\n4. Sum all scores to get final ai_score.\n5. Build the feedback with specific line references, error types, and score impact.\n\nCRITICAL OUTPUT RULE:\nDo NOT include the word \"json\", backticks, markdown, or any text before or after the object.\nThe response MUST start with { and end with } only.\n\nOutput JSON structure:\n{\n  \"ai_score\": [Sum of all score_given — must not exceed ai_max_score],\n  \"score_breakdown\": [\n    {\n      \"criterion\": \"[Exact criterion name from rubrics array]\",\n      \"description\": \"[Exact description from rubrics array]\",\n      \"max_points\": [Exact points value from rubrics array as number],\n      \"score_given\": [Your assigned score between 0 and max_points],\n      \"reason\": \"[Why this specific score was given]\",\n      \"evidence\": \"[Direct reference or quote from submission supporting this score]\"\n    }\n  ],\n  \"ai_feedback\": {\n    \"errors\": [\n      {\n        \"line\": [Line number],\n        \"type\": \"[grammar | math | factual | code | logic]\",\n        \"description\": \"[What the error is]\",\n        \"reason\": \"[Why it is considered an error]\",\n        \"related_criterion\": \"[Which criterion from rubrics this error affects]\",\n        \"score_impact\": \"[How many points were deducted and why]\",\n        \"suggestion\": \"[How the student can fix it]\"\n      }\n    ],\n    \"positives\": [\n      {\n        \"line\": [Line number],\n        \"description\": \"[What was done correctly]\",\n        \"related_criterion\": \"[Which criterion this supports]\"\n      }\n    ],\n    \"overall_impression\": \"[Concise summary of submission quality — max 80 words]\",\n    \"final_verdict\": \"[PASS | FAIL | REVIEW NEEDED]\"\n  },\n  \"tools_used\": {\n    \"language_tool\": true | false,\n    \"newton\": true | false,\n    \"wikipedia\": true | false,\n    \"claude_code_reviewer\": true | false\n  },\n  \"debug_extracted_text\": \"[First 200 characters of the text you received]\"\n}",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -1648,
+        544
+      ],
+      "id": "47ac9e34-bc4b-4dc1-b5bb-6898dc23a589",
+      "name": "AI final grading"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o",
+          "mode": "list",
+          "cachedResultName": "gpt-4o"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        -1968,
+        768
+      ],
+      "id": "d1f52bd4-35a9-4e0d-8aa8-f45759d3d47b",
+      "name": "OpenAI Chat Model3",
+      "credentials": {
+        "openAiApi": {
+          "id": "xW4Nbw9RQV5O3gwG",
+          "name": "OpenAi account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "table": {
+          "__rl": true,
+          "value": "submissions",
+          "mode": "list",
+          "cachedResultName": "submissions"
+        },
+        "dataMode": "defineBelow",
+        "columnToMatchOn": "id",
+        "valueToMatchOn": "={{ $json.id }}",
+        "valuesToSend": {
+          "values": [
+            {
+              "column": "graded_at",
+              "value": "={{ $now }}"
+            },
+            {
+              "column": "ai_score",
+              "value": "={{ $json.ai_score }}"
+            },
+            {
+              "column": "ai_feedback",
+              "value": "={{ $json.ai_feedback }}"
+            },
+            {
+              "column": "final_score",
+              "value": "={{ $json.ai_score }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.mySql",
+      "typeVersion": 2.5,
+      "position": [
+        -752,
+        656
+      ],
+      "id": "ea44aec0-7f56-46a2-9a90-4c902ed6604e",
+      "name": "Update",
+      "credentials": {
+        "mySql": {
+          "id": "8epWVwvkJ8bf5sRN",
+          "name": "MySQL account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=http://host.docker.internal:8000/storage/{{ $json.file_path }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -3744,
+        800
+      ],
+      "id": "0489feb0-f6c4-4101-9612-d3e13e965215",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        -3520,
+        800
+      ],
+      "id": "fd58a3de-e4b5-402c-94bc-c296315d5cba",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b6f570bd-1ee5-4bc3-b90e-cb61b8c7e74b",
+              "name": "ai_score",
+              "value": "={{ JSON.parse($node[\"AI final grading\"].json.output).ai_score }}",
+              "type": "string"
+            },
+            {
+              "id": "44ae4906-3267-4ea0-8a3f-13347e8e051a",
+              "name": "ai_feedback",
+              "value": "={{ JSON.parse($node[\"AI final grading\"].json.output).ai_feedback }}",
+              "type": "string"
+            },
+            {
+              "id": "e0786216-8a0c-40ac-91c0-2f2cebe8bfa4",
+              "name": "id",
+              "value": "={{ $('Loop Over Items').first().json.submission_id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -976,
+        656
+      ],
+      "id": "f66001bd-0b31-4931-99df-4e5a6b5a2c46",
+      "name": "Edit Fields1"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        -1824,
+        768
+      ],
+      "id": "48cea7e8-ec72-4559-9f16-82664bfebc53",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "toolDescription": "Use this tool to check the student's submission for grammatical errors, \nspelling mistakes, punctuation issues, and language clarity. \nUse it on the full submitted text to evaluate writing quality. \nThe tool returns a list of errors with suggestions for correction.",
+        "method": "POST",
+        "url": "https://api.languagetool.org/v2/check",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.3,
+      "position": [
+        -1696,
+        768
+      ],
+      "id": "30c211a2-3ea1-4ae1-8d0f-ea878bf80804",
+      "name": "LanguageTool"
+    },
+    {
+      "parameters": {
+        "toolDescription": "Use this tool to solve or verify mathematical expressions and equations \nfound in the student's submission. Use it when the submission contains \nany mathematical operations such as simplification, derivation, \nintegration, or factoring. Pass the mathematical expression as input.",
+        "method": "POST",
+        "url": "https://newton.vercel.app/api/v2/{operation}/{expression}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.3,
+      "position": [
+        -1552,
+        768
+      ],
+      "id": "687b5c30-c3fa-40f5-945c-512c650cfc32",
+      "name": "Newton API (math)"
+    },
+    {
+      "parameters": {
+        "toolDescription": "Use this tool to check if the submitted code is correct, \ndetect bugs, and evaluate code quality",
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.3,
+      "position": [
+        -1424,
+        768
+      ],
+      "id": "298fbe5f-0e3e-4da8-aede-ea927ea3d04b",
+      "name": "Claude Code"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.toolWikipedia",
+      "typeVersion": 1,
+      "position": [
+        -1152,
+        768
+      ],
+      "id": "e2499623-25c3-4204-bbdc-62e5ebbdbc23",
+      "name": "Wikipedia"
+    },
+    {
+      "parameters": {
+        "toolDescription": "Use this tool to detect whether the submitted text was written by AI \nor a human. Use it on the full submitted text. Returns a score between \n0 and 1 where values close to 1 mean AI-generated content.",
+        "method": "POST",
+        "url": "https://api.sapling.ai/api/v1/aidetect",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {}
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.3,
+      "position": [
+        -1280,
+        768
+      ],
+      "id": "c95b6b7f-dd5b-47e8-85b2-5377581225ab",
+      "name": "AI Content Detector"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "all_submissions",
+        "options": {
+          "includeBinaries": true
+        }
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        -2848,
+        880
+      ],
+      "id": "845330f0-62f0-49be-a413-7ddeaaafa9ef",
+      "name": "Aggregate"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "0d2241c8-78ce-4566-8a96-697cebb1ccb0",
+              "leftValue": "={{ $json.no_suspicious_pairs }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "b368f208-37fd-480e-8060-f711f47010ef",
+              "leftValue": "={{ $json.no_suspicious_pairs }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -2400,
+        880
+      ],
+      "id": "2040be97-91ae-4ef3-a477-0e9a21e53b74",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "jsCode": "const pair = $input.first().json;\n\nreturn [{\n  json: {\n    id: pair.student_1_id,\n    ai_score: 0,\n    ai_feedback: JSON.stringify({\n      errors: [\n        {\n          line: 0,\n          type: \"cheating\",\n          description: \"High similarity detected with another student's submission\",\n          reason: `Similarity score of ${pair.similarity_score}% was detected between student ${pair.student_1_id} and student ${pair.student_2_id}`,\n          related_criterion: \"Academic Integrity\",\n          score_impact: \"Score set to 0 due to cheating\",\n          suggestion: \"Submit original work only\"\n        }\n      ],\n      positives: [],\n      overall_impression: `This submission was flagged for academic dishonesty. A similarity score of ${pair.similarity_score}% was detected with another student's submission.`,\n      final_verdict: \"FAIL - CHEATING DETECTED\"\n    })\n  }\n}, {\n  json: {\n    id: pair.student_2_id,\n    ai_score: 0,\n    ai_feedback: JSON.stringify({\n      errors: [\n        {\n          line: 0,\n          type: \"cheating\",\n          description: \"High similarity detected with another student's submission\",\n          reason: `Similarity score of ${pair.similarity_score}% was detected between student ${pair.student_1_id} and student ${pair.student_2_id}`,\n          related_criterion: \"Academic Integrity\",\n          score_impact: \"Score set to 0 due to cheating\",\n          suggestion: \"Submit original work only\"\n        }\n      ],\n      positives: [],\n      overall_impression: `This submission was flagged for academic dishonesty. A similarity score of ${pair.similarity_score}% was detected with another student's submission.`,\n      final_verdict: \"FAIL - CHEATING DETECTED\"\n    })\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2176,
+        1040
+      ],
+      "id": "dfe8abea-e146-43b5-9505-390684958090",
+      "name": "Build Cheating Feedback"
+    },
+    {
+      "parameters": {
+        "jsCode": "const submissions = $input.first().json.all_submissions;\n\n// دالة تحويل النص لـ vector\nfunction textToVector(text) {\n  const words = text.toLowerCase().split(/\\s+/);\n  const freq = {};\n  for (const word of words) {\n    freq[word] = (freq[word] || 0) + 1;\n  }\n  return freq;\n}\n\n// دالة حساب Cosine Similarity\nfunction cosineSimilarity(vec1, vec2) {\n  const keys = new Set([...Object.keys(vec1), ...Object.keys(vec2)]);\n  let dot = 0, mag1 = 0, mag2 = 0;\n  for (const k of keys) {\n    const a = vec1[k] || 0;\n    const b = vec2[k] || 0;\n    dot += a * b;\n    mag1 += a * a;\n    mag2 += b * b;\n  }\n  if (mag1 === 0 || mag2 === 0) return 0;\n  return dot / (Math.sqrt(mag1) * Math.sqrt(mag2));\n}\n\n// مقارنة كل طالب مع كل طالب\nconst suspiciousPairs = [];\n\nfor (let i = 0; i < submissions.length; i++) {\n  for (let j = i + 1; j < submissions.length; j++) {\n    const s1 = submissions[i];\n    const s2 = submissions[j];\n\n    const vec1 = textToVector(s1.text || '');\n    const vec2 = textToVector(s2.text || '');\n    const score = cosineSimilarity(vec1, vec2);\n\n    if (score >= 0.7) {\n      suspiciousPairs.push({\n        student_1_id: s1.student_id,\n        student_2_id: s2.student_id,\n        similarity_score: Math.round(score * 100),\n        suspicious: score >= 0.85,\n        text_1: s1.text,\n        text_2: s2.text\n      });\n    }\n  }\n}\n\n// إذا ما في تشابه\nif (suspiciousPairs.length === 0) {\n  return [{ json: { no_suspicious_pairs: true } }];\n}\n\n// إرجاع الأزواج المشبوهة\nret"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2624,
+        880
+      ],
+      "id": "678fcbdc-774b-44d1-ad18-fa3e74ad2a0d",
+      "name": "Calculate Student Similarity"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "table": {
+          "__rl": true,
+          "value": "submissions",
+          "mode": "list",
+          "cachedResultName": "submissions"
+        },
+        "dataMode": "defineBelow",
+        "columnToMatchOn": "id",
+        "valueToMatchOn": "={{ $json.id }}",
+        "valuesToSend": {
+          "values": [
+            {
+              "column": "graded_at",
+              "value": "={{ $now }}"
+            },
+            {
+              "column": "ai_score",
+              "value": "={{ $json.ai_score }}"
+            },
+            {
+              "column": "ai_feedback",
+              "value": "={{ $json.ai_feedback }}"
+            },
+            {
+              "column": "final_score",
+              "value": "={{ $json.ai_score }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.mySql",
+      "typeVersion": 2.5,
+      "position": [
+        -1568,
+        1040
+      ],
+      "id": "f37856a3-50e7-4264-bb5e-61c5af628405",
+      "name": "Update1",
+      "credentials": {
+        "mySql": {
+          "id": "8epWVwvkJ8bf5sRN",
+          "name": "MySQL account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "={{ $json.all_submissions }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        -2176,
+        720
+      ],
+      "id": "646c6bbc-4710-4a4a-87be-5265986d58c2",
+      "name": "Split Out"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Analyze Rubrics (Extract Required Analyses)": {
+      "main": [
+        [
+          {
+            "node": "Decide Required Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Student Submissions": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Assignment Data": {
+      "main": [
+        [
+          {
+            "node": "Get Student Submissions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide Required Analysis": {
+      "main": [
+        [
+          {
+            "node": "AI final grading",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Aggregate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI final grading": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model3": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI final grading",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Get Assignment Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Analyze Rubrics (Extract Required Analyses)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update": {
+      "main": [
+        []
+      ]
+    },
+    "Edit Fields1": {
+      "main": [
+        [
+          {
+            "node": "Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI final grading",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LanguageTool": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI final grading",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Newton API (math)": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI final grading",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude Code": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI final grading",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wikipedia": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI final grading",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Content Detector": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI final grading",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate": {
+      "main": [
+        [
+          {
+            "node": "Calculate Student Similarity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Cheating Feedback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Student Similarity": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Cheating Feedback": {
+      "main": [
+        [
+          {
+            "node": "Update1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "AI final grading",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "69d6e378-a823-489a-b077-25649d6f29c9",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "78b1fec6648c0a4b5e3596e8996db919500030b332ba8decc45a7f9bfd536699"
+  },
+  "id": "TBkgIgsF25MbVeFf",
+  "tags": []
+}

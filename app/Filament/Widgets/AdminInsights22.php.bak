@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Filament\Widgets;
+
+use Filament\Widgets\StatsOverviewWidget;
+use Filament\Widgets\StatsOverviewWidget\Stat;
+use App\Models\User;
+use App\Models\Course;
+use App\Models\Assignment;
+use App\Models\Submission;
+
+class AdminInsights extends StatsOverviewWidget
+{
+    protected function getStats(): array
+    {
+        $cardStyle = [
+            'class' => '
+                bg-gray-900/70
+                border border-white/20
+                rounded-xl
+                shadow-md
+                hover:shadow-lg
+                transition
+            ',
+        ];
+
+        return [
+            Stat::make('Admins', User::where('role_id', 1)->count())
+                ->description('System administrators')
+                ->descriptionIcon('heroicon-m-shield-check')
+                ->color('danger')
+                ->extraAttributes($cardStyle),
+
+            Stat::make('Teachers', User::where('role_id', 2)->count())
+                ->description('Active teachers')
+                ->descriptionIcon('heroicon-m-academic-cap')
+                ->color('info')
+                ->extraAttributes($cardStyle),
+
+            Stat::make('Students', User::where('role_id', 3)->count())
+                ->description('Enrolled students')
+                ->descriptionIcon('heroicon-m-users')
+                ->color('success')
+                ->extraAttributes($cardStyle),
+
+            Stat::make('Courses', Course::count())
+                ->description('Available courses')
+                ->descriptionIcon('heroicon-m-book-open')
+                ->color('warning')
+                ->extraAttributes($cardStyle),
+
+            Stat::make('Assignments', Assignment::count())
+                ->description('Total assignments')
+                ->descriptionIcon('heroicon-m-document-text')
+                ->color('primary')
+                ->extraAttributes($cardStyle),
+
+            Stat::make('Submissions', Submission::count())
+                ->description('All student submissions')
+                ->descriptionIcon('heroicon-m-paper-airplane')
+                ->color('success')
+                ->extraAttributes($cardStyle),
+        ];
+    }
+}

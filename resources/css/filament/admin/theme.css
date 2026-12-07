@@ -1,0 +1,35 @@
+@import '../../../../vendor/filament/filament/resources/css/theme.css';
+
+@config 'tailwind.config.js';
+
+/* =====================================================
+   LIGHT MODE – Background (بيج ناعم)
+   ===================================================== */
+html:not(.dark) body {
+    background-color: #f2f1ed;
+}
+
+/* =====================================================
+   STATS CARDS – Restore white outline (Dark Mode ONLY)
+   ===================================================== */
+html.dark .fi-wi-stats-overview-card {
+    --tw-ring-color: rgba(255, 255, 255, 0.15);
+    box-shadow: none;
+}
+
+/* =====================================================
+   GENERIC CARDS (charts, sections) – Dark only
+   ===================================================== */
+html.dark .fi-card {
+    --tw-ring-color: rgba(255, 255, 255, 0.12);
+    box-shadow: none;
+}
+
+/* =====================================================
+   FIX FINAL:
+   Make DONUT canvas opaque in LIGHT mode only
+   (prevents background lines from showing)
+   ===================================================== */
+html:not(.dark) .fi-wi-chart canvas {
+    background-color: #ffffff; /* نفس لون كارد Filament باللايت */
+}

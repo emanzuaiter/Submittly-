@@ -1,0 +1,31 @@
+/* ===== Modern Sign In Button (Filament Login) ===== */
+.filament-auth-card button[type="submit"] {
+    font-size: 1.25rem;
+    padding: 0.9rem 1.2rem;
+    border-radius: 1rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    transition: all 0.2s ease;
+}
+
+.filament-auth-card button[type="submit"]:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+}
+
+
+.fi-auth-password-reset-link {
+    display: inline-block;
+    margin-top: 0.25rem;
+    float: right;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: #f59e0b !important;
+    transition: all 0.2s ease;
+}
+
+.fi-auth-password-reset-link:hover {
+    text-decoration: underline;
+    opacity: 0.85;
+}
+

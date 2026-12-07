@@ -1,0 +1,14 @@
+/* Force white cards in Filament */
+.fi-card,
+.fi-section,
+.fi-section-content,
+.fi-ta-card {
+    background-color: #ffffff !important;
+    color: #111827 !important;
+    border: 1px solid #e5e7eb !important;
+}
+
+.fi-card *,
+.fi-section * {
+    color: #111827 !important;
+}
