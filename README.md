@@ -141,11 +141,20 @@ php artisan schedule:work
 
 ---
 
+## Documentation
+
+The complete graduation project documentation—including the problem statement, literature review, Scrum methodology, system design diagrams (DFD, Use Case, ERD, Activity, and Relational Model), testing results, and evaluation—is available here:
+
+* [`docs/Submittly-Graduation-Project.pdf`](docs/Submittly-Graduation-Project.pdf)
+
+---
+
 ## Project Structure
 
 * `app/` — Laravel models, controllers, Filament resources/pages/widgets, jobs, and console commands
 * `config/` — Application & third-party service configuration (`services.php` for n8n webhook)
 * `database/` — Migrations, factories, and seeders
+* `docs/` — Full graduation project documentation PDF (`Submittly-Graduation-Project.pdf`)
 * `n8n/submittly.json` — Exported n8n automated grading & integrity check workflow
 * `resources/views/` — Blade views for submission pages and grading reports
 * `routes/` — Web and API route definitions
